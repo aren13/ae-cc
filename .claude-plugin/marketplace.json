@@ -19,8 +19,8 @@
     {
       "name": "reply-style",
       "source": "./mods/reply-style",
-      "description": "Desktop mod: verdict and action boxes, colored section titles and a right-aligned prompt bubble for Verdict-First replies",
-      "version": "0.2.9"
+      "description": "Desktop mod: verdict and action boxes, colored section titles and a green prompt bubble (theme style, keeps the app's own row) for Verdict-First replies",
+      "version": "0.3.0"
     }
   ]
 }
