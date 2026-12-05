@@ -12,26 +12,6 @@ test('a full reply draws its styled blocks on the desktop', async $ => {
   expect(await ui.find({ type: 'Text', text: /ACTION NEEDED/ })).toBeDefined()
 })
 
-test('a prompt draws as a bubble', async $ => {
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: 'hello', origin: { kind: 'composer' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /^h(ello|i)$/ })).toBeDefined()
-})
-
-test('a desktop prompt (sdk origin) draws as a bubble', async $ => {
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: 'hi', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /^h(ello|i)$/ })).toBeDefined()
-})
-
 test('the terminal is left alone', async ($, on) => {
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
@@ -45,21 +25,6 @@ test('the terminal is left alone', async ($, on) => {
   })
   expect(await ui.find({ type: 'Text', text: /VERDICT/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /engine reply/ })).toBeDefined()
-})
-
-test('a long prompt opens and closes with its button', async $ => {
-  const text = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n')
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text, origin: { kind: 'sdk' }, isExpanded: false },
-  })
-  expect(await ui.find({ type: 'Text', text: /line 19/ })).toBeUndefined()
-  await ui.press({ key: 'toggle' })
-  expect(await ui.find({ type: 'Text', text: /line 19/ })).toBeDefined()
-  await ui.press({ key: 'toggle' })
-  expect(await ui.find({ type: 'Text', text: /line 19/ })).toBeUndefined()
 })
 
 test('a decision gets its own verdict box', async $ => {
@@ -94,128 +59,42 @@ test('a paragraph with an https link stays soft and keeps the link', async $ => 
   expect((await ui.find({ type: 'Link' }))?.props.href).toBe('https://github.com/a/b/pull/1')
 })
 
-test('a prompt sent with an attachment keeps the desktop drawing', async ($, on) => {
-  on('prompt.submit', ($, e) => ({ text: e.text }))
+const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
+
+test('the session start sets the prompt bubble as a theme style', async ($, on) => {
+  let style: unknown
+  on('theme.set', (_, e) => {
+    style = e.style
+    return { value: { isDrawn: true, requestId: 't1' } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start(START)
+  expect(style).toEqual({
+    UserMessage: { backgroundColor: '#2F4A2C', color: '#E6E4DC', fontWeight: 'medium', radius: 14, paddingX: 16, paddingY: 10 },
+  })
+})
+
+test('a build that refuses the style still starts', async ($, on) => {
+  on('theme.set', () => {
+    throw new Error('style is not supported')
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  expect(await $.session.start(START)).toEqual({ cwd: '/' })
+})
+
+test('a prompt keeps the desktop app\'s own row', async ($, on) => {
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
     return <Text>engine row</Text>
   })
-  await $.prompt.submit({ text: 'see this file', wait: false, origin: { kind: 'sdk' }, attachments: [{ type: 'image', mediaType: 'image/png', id: 'a1' }] })
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: 'see this file', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^see this file$/ })).toBeUndefined()
-})
-
-test('an image-only prompt keeps the desktop drawing', async ($, on) => {
-  on('ui.render', ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine row</Text>
-  })
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: '', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
-})
-
-test('a prompt stored with a document keeps the desktop drawing', async ($, on) => {
-  on('session.messages', () => ({
-    value: [
-    {
-      role: 'user',
-      content: [
-        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AA==' } },
-        { type: 'text', text: '<system-reminder>context</system-reminder>' },
-        { type: 'text', text: 'read this pdf' },
-      ],
-    },
-    ],
-  }))
-  on('ui.render', ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine row</Text>
-  })
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: 'read this pdf', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^read this pdf$/ })).toBeUndefined()
-})
-
-test('a text-only prompt in history still draws as a bubble', async ($, on) => {
-  on('session.messages', () => ({ value: [{ role: 'user', content: [{ type: 'text', text: 'just words' }] }] }))
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: 'just words', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /^just words$/ })).toBeDefined()
-})
-
-test('a prompt with an attached file mention keeps the desktop drawing', async ($, on) => {
-  on('ui.render', ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine row</Text>
-  })
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: '@"/Users/me/Downloads/Gift Catalog.pdf"\ntest attachment', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
-})
-
-test('an email address in a prompt still draws as a bubble', async $ => {
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: 'mail me at a@b.com', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /^mail me at a@b\.com$/ })).toBeDefined()
-})
-
-test('a prompt stored as text with a file mention keeps the desktop drawing without the mention', async ($, on) => {
-  on('session.messages', () => ({
-    value: [{ role: 'user', content: [{ type: 'text', text: '@"/Users/me/Downloads/Gift Catalog.pdf"\ntest attachment' }] }],
-  }))
-  on('ui.render', ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine row</Text>
-  })
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: 'test attachment', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
-})
-
-test('a submitted prompt with a file mention keeps the desktop drawing without the mention', async ($, on) => {
-  on('prompt.submit', ($, e) => ({ text: e.text }))
-  on('ui.render', ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine row</Text>
-  })
-  await $.prompt.submit({ text: '@"/Users/me/a b.pdf"\nlook at it', wait: false, origin: { kind: 'sdk' } })
-  const ui = await $.ui.mount({
-    plugin: 'reply-style',
-    surface: 'desktop',
-    component: 'UserMessage',
-    props: { text: 'look at it', origin: { kind: 'sdk' }, isExpanded: true },
-  })
-  expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
+  for (const text of ['hello', '', '@"/Users/me/a b.pdf"\nlook at it']) {
+    const ui = await $.ui.mount({
+      plugin: 'reply-style',
+      surface: 'desktop',
+      component: 'UserMessage',
+      props: { text, origin: { kind: 'sdk' }, isExpanded: true },
+    })
+    expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
+    await ui.unmount()
+  }
 })

@@ -83,26 +83,6 @@ export function parseReply(text: string): Block[] {
   return blocks
 }
 
-const PROMPT_MAX_LINES = 8
-const PROMPT_HEAD_LINES = 6
-const PROMPT_HEAD_CHARS = 600
-
-// The head of a long prompt and how many lines it hides, or null when it is short.
-export function collapsePrompt(text: string): { head: string; hiddenLines: number } | null {
-  const lines = text.split('\n')
-  if (lines.length <= PROMPT_MAX_LINES && text.length <= PROMPT_HEAD_CHARS) {
-    return null
-  }
-
-  let head = lines.slice(0, PROMPT_HEAD_LINES).join('\n')
-  if (head.length > PROMPT_HEAD_CHARS) {
-    head = head.slice(0, PROMPT_HEAD_CHARS)
-  }
-  const shownLines = head.split('\n').length
-
-  return { head: head + '…', hiddenLines: Math.max(1, lines.length - shownLines) }
-}
-
 export type Run = { text: string; bold?: boolean; code?: boolean; href?: string }
 
 export type Piece =
